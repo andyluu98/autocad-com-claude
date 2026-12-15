@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+*.dwg
+*.dxf
+*.bak
+*.xlsx
+examples/*.json
+.env
+.claude/settings.local.json
+.claude/.sdlc-skip
+plans/
