@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from acadcom import Acad, retry  # noqa: E402
 
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 200
-cad = Acad()
+cad = Acad(live=False)  # tat tu zoom, ve lai de do toc do COM thuan
 cad.new_drawing()
 ms = cad.ms
 

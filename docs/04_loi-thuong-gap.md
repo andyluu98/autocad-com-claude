@@ -11,4 +11,7 @@
 | `AcDbZombieEntity` trong thống kê | Đối tượng của ứng dụng khác (ví dụ AutoCAD Mechanical) mà bản đang chạy không đọc được | Bỏ qua khi bóc khối lượng; mở bằng đúng ứng dụng nếu cần đọc |
 | Hatch báo lỗi khi `Evaluate` | Biên không kín hoặc tự cắt | Kiểm tra lại tọa độ biên, dùng `shapely` để hợp nhất trước khi tô |
 | Đọc bản vẽ lớn rất lâu | Mỗi đối tượng tốn vài mili giây qua COM | Lọc theo loại cần đọc, lưu kết quả ra JSON để dùng lại |
+| Bản vẽ chỉ hiện ra khi script chạy xong | Bản vẽ mới chỉ nhìn thấy khoảng 420 x 297 đơn vị; vẽ theo mm thì hình nằm ngoài màn hình tới lệnh zoom cuối | Thư viện tự zoom theo phần đã vẽ (`Acad(live=True)`, mặc định). Có thể gọi `cad.zoom(...)` tới vùng sẽ vẽ ngay sau `new_drawing()`. AutoCAD đang thu nhỏ thì không vẽ lại màn hình: mở cửa sổ AutoCAD ra trước khi chạy |
+| `AttributeError: AddHatch.Evaluate` hoặc `Add.Name` | `win32com` báo AutoCAD bận dưới dạng lỗi thuộc tính | `retry` tự thử lại; với lời gọi ngoài `retry`, bọc thêm `retry(lambda: ...)` |
+| `ModuleNotFoundError: pythoncom` trên macOS | COM chỉ có trên Windows | Dùng `connect()` (tự chọn DXF) hoặc `connect("dxf")`; đọc bản vẽ bằng `open_for_read("ban-ve.dxf")` |
 | AutoCAD LT không kết nối được | AutoCAD LT không hỗ trợ ActiveX từ chương trình bên ngoài | Dùng AutoCAD bản đầy đủ |

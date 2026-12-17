@@ -20,8 +20,13 @@ import win32com.client as wc
 _BUSY = (-2147418111, -2147417846)  # RPC_E_CALL_REJECTED, RPC_E_SERVERCALL_RETRYLATER
 
 
-def retry(fn, tries: int = 100, wait: float = 0.1):
-    """Goi fn(); AutoCAD ban thi cho roi thu lai, loi khac thi nem ra ngay."""
+def retry(fn, tries: int = 100, wait: float = 0.1, attr_tries: int = 20):
+    """Goi fn(); AutoCAD ban thi cho roi thu lai, loi khac thi nem ra ngay.
+
+    win32com (dispatch dong) doi loi "AutoCAD ban" luc tra ten thuoc tinh thanh AttributeError,
+    vd "AddHatch.Evaluate", nen AttributeError cung duoc thu lai, toi da attr_tries lan roi moi nem ra.
+    """
+    attr_err = 0
     for _ in range(tries):
         try:
             return fn()
@@ -30,6 +35,11 @@ def retry(fn, tries: int = 100, wait: float = 0.1):
                 time.sleep(wait)
                 continue
             raise
+        except AttributeError:
+            attr_err += 1
+            if attr_err >= attr_tries:
+                raise
+            time.sleep(wait)
     raise TimeoutError("AutoCAD ban qua lau, thu lai sau")
 
 
@@ -44,9 +54,15 @@ def objs(items) -> wc.VARIANT:
 
 
 class Acad:
-    """Mot phien lam viec voi AutoCAD dang mo."""
+    """Mot phien lam viec voi AutoCAD dang mo.
 
-    def __init__(self):
+    live=True (mac dinh): trong luc ve, cu khoang refresh giay thu vien tu zoom theo vung da ve
+    (neu hinh vuot khoi khung nhin) va ve lai man hinh, de nguoi dung thay ban ve hien dan.
+    Ban ve moi chi nhin thay khoang 420 x 297 don vi, ve theo mm ma khong zoom thi hinh nam ngoai
+    man hinh toi luc zoom_all o cuoi. Goi cad.zoom(...) truoc khi ve thi thu vien giu khung do.
+    """
+
+    def __init__(self, live: bool = True, refresh: float = 0.4):
         try:
             self.app = wc.GetActiveObject("AutoCAD.Application")
         except pywintypes.com_error:
@@ -56,6 +72,17 @@ class Acad:
         self.oy = 0.0
         self.count = 0
         self._layer = None
+        self.live, self.refresh = live, refresh
+        self._reset_view()
+
+    def _reset_view(self):
+        self._bbox = None      # khung bao cac diem da ve (toa do that)
+        self._view = None      # khung dang zoom
+        self._t_refresh = time.perf_counter()
+
+    @property
+    def name(self) -> str:
+        return retry(lambda: self.doc.Name)
 
     # ---------- chon ban ve ----------
     @property
@@ -81,6 +108,7 @@ class Acad:
         self.doc = retry(lambda: self.app.Documents.Add())
         time.sleep(1)
         self._layer = None
+        self._reset_view()
         self.setvar("INSUNITS", 4)  # mm
         return self.doc
 
@@ -123,15 +151,39 @@ class Acad:
     def _p(self, x, y):
         return vec(x + self.ox, y + self.oy, 0)
 
+    def _track(self, *pts, r: float = 0.0, ry: float | None = None):
+        """Ghi nhan diem vua ve (toa do chua cong ox, oy) vao khung bao; r, ry la nua be rong, nua chieu cao quanh diem."""
+        ry = r if ry is None else ry
+        for x, y in pts:
+            x, y = x + self.ox, y + self.oy
+            b = (x - r, y - ry, x + r, y + ry)
+            self._bbox = b if self._bbox is None else (min(self._bbox[0], b[0]), min(self._bbox[1], b[1]),
+                                                       max(self._bbox[2], b[2]), max(self._bbox[3], b[3]))
+
     def _done(self, e):
         self.count += 1
+        if self.live and time.perf_counter() - self._t_refresh >= self.refresh:
+            self.show()
         return e
 
+    def show(self):
+        """Zoom theo phan da ve neu hinh vuot khoi khung nhin, roi ve lai man hinh."""
+        self._t_refresh = time.perf_counter()
+        b, v = self._bbox, self._view
+        if b and (v is None or b[0] < v[0] or b[1] < v[1] or b[2] > v[2] or b[3] > v[3]):
+            w, h = max(b[2] - b[0], 1.0), max(b[3] - b[1], 1.0)
+            m = 0.25 * max(w, h)   # chua le rong de khong phai zoom lai lien tuc
+            self._view = (b[0] - m, b[1] - m, b[2] + m, b[3] + m)
+            retry(lambda: self.app.ZoomWindow(vec(*self._view[:2], 0), vec(*self._view[2:], 0)))
+        retry(lambda: self.app.Update())
+
     def line(self, x1, y1, x2, y2):
+        self._track((x1, y1), (x2, y2))
         return self._done(retry(lambda: self.ms.AddLine(self._p(x1, y1), self._p(x2, y2))))
 
     def pline(self, pts, closed=False):
         flat = []
+        self._track(*pts)
         for x, y in pts:
             flat += [x + self.ox, y + self.oy]
         p = retry(lambda: self.ms.AddLightWeightPolyline(vec(*flat)))
@@ -143,16 +195,21 @@ class Acad:
         return self.pline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], closed=True)
 
     def circle(self, x, y, r):
+        self._track((x, y), r=r)
         return self._done(retry(lambda: self.ms.AddCircle(self._p(x, y), r)))
 
     def arc(self, x, y, r, a0, a1):
         """Cung tron, goc bang radian, ve nguoc chieu kim dong ho tu a0 toi a1."""
+        self._track((x, y), r=r)
         return self._done(retry(lambda: self.ms.AddArc(self._p(x, y), r, a0, a1)))
 
     def ellipse(self, x, y, major_x, major_y, ratio):
+        self._track((x, y), r=math.hypot(major_x, major_y))
         return self._done(retry(lambda: self.ms.AddEllipse(self._p(x, y), vec(major_x, major_y, 0), ratio)))
 
     def text(self, s, x, y, h=250, rot=0.0, center=True):
+        half = 0.35 * h * max(len(s), 1)  # nua be rong dong chu (uoc luong, chu Arial)
+        self._track((x, y), r=half if not rot else max(half, h), ry=h if not rot else max(half, h))
         t = retry(lambda: self.ms.AddText(s, self._p(x, y), h))
         if center:
             retry(lambda: setattr(t, "Alignment", 10))  # giua
@@ -162,6 +219,7 @@ class Acad:
         return self._done(t)
 
     def dim(self, x1, y1, x2, y2, tx, ty):
+        self._track((x1, y1), (x2, y2), (tx, ty))
         return self._done(retry(lambda: self.ms.AddDimAligned(self._p(x1, y1), self._p(x2, y2), self._p(tx, ty))))
 
     def solid_hatch(self, loops):
@@ -187,7 +245,27 @@ class Acad:
         retry(lambda: h.SetWidth(0, head, 0))
 
     def zoom(self, x0, y0, x1, y1):
+        """Zoom toi khung (toa do that). Thu vien giu khung nay, chi tu zoom rong ra khi hinh vuot khung."""
+        self._view = (x0, y0, x1, y1)
         retry(lambda: self.app.ZoomWindow(vec(x0, y0, 0), vec(x1, y1, 0)))
 
     def zoom_all(self):
         retry(lambda: self.app.ZoomExtents())
+        self._view = self._bbox
+
+    def table(self, x, y, rows, widths, row_h=450):
+        """Bang AcDbTable tai (x, y) (goc tren trai), rows la list cac dong chu, widths la be rong cot."""
+        tb = retry(lambda: self.ms.AddTable(self._p(x, y), len(rows), len(widths), row_h, widths[0]))
+        for c, w in enumerate(widths):
+            retry(lambda: tb.SetColumnWidth(c, w))
+        for r, row in enumerate(rows):
+            for c, v in enumerate(row):
+                if v != "":
+                    retry(lambda: tb.SetText(r, c, v))
+        self._track((x, y), (x + sum(widths), y - row_h * len(rows)))
+        return self._done(tb)
+
+    def finish(self, path=None) -> str:
+        """Ket thuc: zoom het ban ve. COM khong tu luu (path bo qua); tra ve ten ban ve."""
+        self.zoom_all()
+        return self.name

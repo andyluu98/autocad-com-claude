@@ -3,6 +3,8 @@
 
 Phuong an so bo de minh hoa cach Claude dung ban ve qua COM; kich thuoc la gia dinh, khong phai thiet ke.
 Chay: python examples/02_dung-mat-bang-nha.py   (khoang 10 giay, nhin AutoCAD se thay nha hien dan)
+macOS (khong co COM): cung lenh do, ket qua ghi ra examples/mat-bang-nha.dxf de mo bang AutoCAD for Mac.
+Ep ghi DXF ca tren Windows: dat bien moi truong ACADCOM_BACKEND=dxf.
 """
 import math
 import sys
@@ -13,11 +15,11 @@ from shapely.geometry import box
 from shapely.ops import unary_union
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from acadcom import Acad  # noqa: E402
+from acadcom import connect  # noqa: E402
 
 EXT, INT = 200, 110          # day tuong ngoai, tuong ngan (mm)
 STEP = 14000                 # khoang cach giua cac mat bang
-cad = Acad()
+cad = connect(path=Path(__file__).with_name("mat-bang-nha.dxf"))
 
 LAYERS = {"A-AXIS": (1, "CENTER", 13), "A-WALL": (7, "Continuous", 40), "A-WALL-HATCH": (8, "Continuous", 9),
           "A-COLS": (2, "Continuous", 50), "A-DOOR": (4, "Continuous", 25), "A-WIND": (3, "Continuous", 25),
@@ -274,5 +276,5 @@ for i, f in enumerate((tang_ham, tang_1, tang_2, tang_3)):
     cad.ox = i * STEP
     f()
 cad.ox = 0
-cad.zoom_all()
-print(f"Xong: {cad.count} doi tuong trong {time.perf_counter() - t0:.1f} giay, ban ve {cad.doc.Name} (chua luu)")
+ten = cad.finish()
+print(f"Xong: {cad.count} doi tuong trong {time.perf_counter() - t0:.1f} giay: {ten}")

@@ -5,6 +5,8 @@ Chay:
     python examples/04_boc-khoi-luong-bang-ke.py "ten-file" [duong-dan.xlsx] [ten-block-khung-ten]
 Excel gom 3 sheet: Tong hop (moi bang mot dong), Soat chi tiet (tung dong), Can xem lai (loi).
 Neu ban ve co khung ten la block co thuoc tinh, truyen ten block de gan bang vao to ban ve.
+"ten-file" la duong dan .dxf (hoac .dwg neu co ODA File Converter) thi doc file bang ezdxf, khong can AutoCAD:
+    python examples/04_boc-khoi-luong-bang-ke.py examples/mau/bang-ke-mau.dxf      (chay duoc tren macOS)
 """
 import sys
 from pathlib import Path
@@ -13,14 +15,13 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from acadcom import Acad, read, bom  # noqa: E402
+from acadcom import open_for_read, bom, frame_of  # noqa: E402
 
-cad = Acad()
-doc = cad.find(sys.argv[1]) if len(sys.argv) > 1 else cad.active
-out = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).with_name(f"khoi-luong-{Path(doc.Name).stem}.xlsx")
+doc, read, ten = open_for_read(sys.argv[1] if len(sys.argv) > 1 else None)
+out = Path(sys.argv[2]) if len(sys.argv) > 2 else Path(__file__).with_name(f"khoi-luong-{Path(ten).stem}.xlsx")
 frame_block = tuple(sys.argv[3:]) or ()
 
-print("Dang doc bang trong:", doc.Name)
+print("Dang doc bang trong:", ten)
 tabs = read.tables(doc)
 frames = read.title_blocks(doc, frame_block) if frame_block else []
 print(f"Thay {len(tabs)} bang, {len(frames)} khung ten")
@@ -56,7 +57,7 @@ for k, t in enumerate(tabs, 1):
     if not res["la_bang_ke"]:
         continue
     so_bang += 1
-    f = read.frame_of(t["x"], t["y"], frames)
+    f = frame_of(t["x"], t["y"], frames)
     to = " | ".join(v for v in f["attrs"].values() if v.strip())[:60] if f else ""
     s1.append([k, t["handle"], to, t["rows"][0][0], res["tong_ghi"], round(res["tong_cong"], 2), len(res["nhan_xet"])])
     for it in res["items"]:

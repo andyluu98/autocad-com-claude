@@ -2,7 +2,19 @@
 
 Bộ công cụ và hướng dẫn để Claude điều khiển AutoCAD trực tiếp qua **COM** (ActiveX Automation): dựng bản vẽ, đọc bản vẽ, bóc và soát khối lượng từ bảng kê vật tư. Tài liệu kèm phần so sánh COM với **MCP** dựa trên số đo thực tế.
 
-Đối tượng sử dụng: kỹ sư, kiến trúc sư, học viên các khóa ứng dụng AI trong thiết kế và xây dựng đang dùng Claude (Claude Code, Claude Desktop) cùng AutoCAD trên Windows.
+Đối tượng sử dụng: kỹ sư, kiến trúc sư, học viên các khóa ứng dụng AI trong thiết kế và xây dựng đang dùng Claude (Claude Code, Claude Desktop) cùng AutoCAD trên Windows. Trên macOS, thư viện ghi và đọc file DXF bằng `ezdxf` thay cho COM (xem mục [Chạy trên macOS](#chạy-trên-macos)).
+
+## Windows hay macOS
+
+| | Windows (COM) | macOS (DXF) |
+|---|---|---|
+| Cơ chế | Python gọi thẳng vào AutoCAD đang mở | Python ghi, đọc file DXF bằng `ezdxf`, không cần mở AutoCAD |
+| Dựng bản vẽ | Hình hiện dần trong AutoCAD khi script chạy | Ghi ra file `.dxf`, chạy xong mở bằng AutoCAD for Mac |
+| Đọc, bóc khối lượng | Bản vẽ đang mở | File `.dxf` (xuất bằng lệnh `DXFOUT`), hoặc `.dwg` nếu cài ODA File Converter |
+| Bảng AcDbTable | Tạo và đọc được | Đọc được; khi dựng mới thì vẽ bảng bằng đường kẻ và chữ |
+| Ví dụ 02 (462 đối tượng) | 8,0 đến 10,5 giây | 0,2 giây (đo ngày 17/12/2026 trên Windows, ép `ACADCOM_BACKEND=dxf`) |
+
+AutoCAD for Mac không có COM, ActiveX, VBA hay .NET nên không điều khiển trực tiếp bằng Python như trên Windows được. Script viết bằng `connect()` chạy được cả hai nơi mà không sửa: Windows dùng COM, macOS ghi DXF.
 
 ## COM và MCP khác nhau ở đâu
 
@@ -25,7 +37,7 @@ Số đo trên AutoCAD 2027, Windows 11, ngày 15/12/2026, bằng `benchmark/do-
 
 ## Yêu cầu
 
-- Windows 10 hoặc 11.
+- Windows 10 hoặc 11 (dùng COM), hoặc macOS, Linux (dùng DXF, xem mục dưới).
 - AutoCAD bản đầy đủ (không phải AutoCAD LT). Theo tài liệu Autodesk, AutoCAD LT không hỗ trợ tự động hóa ActiveX từ chương trình bên ngoài.
 - Python 3.10 trở lên.
 
@@ -46,6 +58,21 @@ python examples/04_boc-khoi-luong-bang-ke.py
 
 Hướng dẫn chi tiết: [docs/02_cai-dat.md](docs/02_cai-dat.md).
 
+## Chạy trên macOS
+
+```bash
+git clone https://github.com/andyluu98/autocad-com-claude.git
+cd autocad-com-claude
+python3 -m pip install -r requirements.txt     # pywin32 tự bỏ qua trên macOS
+python3 examples/02_dung-mat-bang-nha.py       # ghi examples/mat-bang-nha.dxf, mở bằng AutoCAD for Mac
+python3 examples/04_boc-khoi-luong-bang-ke.py examples/mau/bang-ke-mau.dxf
+python3 examples/01_thong-ke-ban-ve.py duong-dan/ban-ve.dxf
+```
+
+- Bản vẽ DWG: mở trong AutoCAD for Mac, xuất DXF bằng lệnh `DXFOUT`, rồi đọc file `.dxf`. Cài ODA File Converter (miễn phí, có bản macOS) thì đọc thẳng `.dwg` được.
+- `examples/mau/bang-ke-mau.dxf` là bản vẽ mẫu có bảng kê thật (AcDbTable, dữ liệu giả, cài sẵn 4 lỗi) để tập bóc khối lượng trên macOS.
+- Trên Windows, đặt biến môi trường `ACADCOM_BACKEND=dxf` để ghi DXF thay vì vẽ vào AutoCAD.
+
 ## Dùng cùng Claude
 
 Mở thư mục repo bằng Claude Code. Claude đọc `CLAUDE.md` và skill `autocad-com` trong `.claude/skills/`, từ đó tự viết và chạy script COM theo yêu cầu bằng lời. Ví dụ câu lệnh:
@@ -60,11 +87,15 @@ Mẫu câu lệnh và quy trình làm việc: [docs/03_ra-lenh-cho-claude.md](do
 
 ```
 acadcom/            Thư viện: kết nối, tự thử lại khi AutoCAD bận, hàm vẽ, đọc bảng, soát bảng kê
+  core.py, read.py               COM (Windows): vẽ, đọc bản vẽ đang mở
+  dxf.py, dxfread.py             DXF (macOS, Linux): vẽ ra file, đọc file DXF/DWG
+  bom.py, chung.py               Soát bảng kê, hàm dùng chung
 examples/
   01_thong-ke-ban-ve.py          Thống kê đối tượng, lớp, block, chữ (chỉ đọc)
   02_dung-mat-bang-nha.py        Dựng 4 mặt bằng nhà 8 x 20 m, 3 tầng và 1 hầm để xe
   03_tao-ban-ve-mau-bang-ke.py   Tạo bản vẽ mẫu có bảng kê vật tư (cài sẵn 4 lỗi để tập soát)
   04_boc-khoi-luong-bang-ke.py   Bóc và soát mọi bảng kê, xuất Excel
+  mau/bang-ke-mau.dxf            Bản vẽ mẫu có bảng kê thật để tập trên macOS
 benchmark/do-toc-do.py           Đo tốc độ COM (và MCP nếu có) trên máy của bạn
 docs/                            So sánh, cài đặt, cách ra lệnh, lỗi thường gặp
 CLAUDE.md                        Quy tắc làm việc cho Claude trong repo này

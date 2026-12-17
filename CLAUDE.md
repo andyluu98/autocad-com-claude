@@ -1,6 +1,6 @@
 # CLAUDE.md: quy tắc làm việc với AutoCAD qua COM
 
-Repo này dùng Python và COM để điều khiển AutoCAD đang mở trên máy người dùng. Đọc skill `.claude/skills/autocad-com/SKILL.md` trước khi viết script.
+Repo này dùng Python và COM để điều khiển AutoCAD đang mở trên máy người dùng (Windows); trên macOS, cùng thư viện ghi và đọc file DXF bằng `ezdxf`. Đọc skill `.claude/skills/autocad-com/SKILL.md` trước khi viết script.
 
 ## Quy tắc bắt buộc
 

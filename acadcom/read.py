@@ -3,16 +3,9 @@
 from __future__ import annotations
 
 import collections
-import re
 
+from .chung import clean_mtext, frame_of  # noqa: F401  (giu ten cu: read.clean_mtext, read.frame_of)
 from .core import retry
-
-
-def clean_mtext(s: str) -> str:
-    """Bo ma dinh dang MText (\\fArial...;  \\H2x;  \\P  {}) chi giu chu."""
-    s = re.sub(r"\\[A-Za-z][^;\\{}]*;", "", s or "")
-    s = s.replace("{", "").replace("}", "").replace("\\P", " ")
-    return " ".join(s.split())
 
 
 def survey(doc, max_texts: int = 300) -> dict:
@@ -62,12 +55,3 @@ def title_blocks(doc, block_names: tuple[str, ...]) -> list[dict]:
         attrs = {a.TagString: a.TextString for a in o.GetAttributes()} if o.HasAttributes else {}
         out.append({"block": o.EffectiveName, "bbox": (mn[0], mn[1], mx[0], mx[1]), "attrs": attrs})
     return out
-
-
-def frame_of(x: float, y: float, frames: list[dict]):
-    """Khung ten chua diem (x, y), khong co thi None."""
-    for f in frames:
-        x0, y0, x1, y1 = f["bbox"]
-        if x0 <= x <= x1 and y0 <= y <= y1:
-            return f
-    return None

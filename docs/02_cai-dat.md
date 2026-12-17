@@ -4,7 +4,7 @@
 
 | Thành phần | Yêu cầu |
 |---|---|
-| Hệ điều hành | Windows 10 hoặc 11 |
+| Hệ điều hành | Windows 10 hoặc 11 (COM). macOS, Linux: xem mục 6 |
 | AutoCAD | Bản đầy đủ (AutoCAD, AutoCAD Architecture, Mechanical...). Không dùng được với AutoCAD LT. |
 | Python | 3.10 trở lên, tải tại python.org; khi cài, chọn "Add Python to PATH" |
 | Git | Để tải repo; có thể tải tệp ZIP thay thế |
@@ -18,7 +18,7 @@ cd autocad-com-claude
 pip install -r requirements.txt
 ```
 
-Thư viện được cài: `pywin32` (gọi COM), `openpyxl` (ghi Excel), `shapely` (hình học tường, diện tích phòng).
+Thư viện được cài: `pywin32` (gọi COM, chỉ Windows), `openpyxl` (ghi Excel), `shapely` (hình học tường, diện tích phòng), `ezdxf` (ghi, đọc file DXF).
 
 ## 3. Kiểm tra kết nối
 
@@ -29,7 +29,7 @@ Thư viện được cài: `pywin32` (gọi COM), `openpyxl` (ghi Excel), `shape
 python examples/01_thong-ke-ban-ve.py
 ```
 
-Kết quả đúng: danh sách bản vẽ đang mở và thống kê đối tượng của bản vẽ đang hiển thị.
+Kết quả đúng: tên và thống kê đối tượng của bản vẽ đang hiển thị.
 
 Nếu báo "Chua mo AutoCAD": AutoCAD chưa chạy, hoặc Python và AutoCAD chạy ở hai quyền khác nhau (một bên "Run as administrator"). Mở cả hai với cùng quyền.
 
@@ -44,6 +44,31 @@ Nếu báo "Chua mo AutoCAD": AutoCAD chưa chạy, hoặc Python và AutoCAD ch
 
 Các ví dụ tạo bản vẽ mới không tự lưu. Lưu bằng lệnh SAVEAS trong AutoCAD nếu muốn giữ.
 
+Trong lúc script chạy, thư viện tự zoom theo phần đã vẽ và vẽ lại màn hình khoảng 0,4 giây một lần, nên bản vẽ hiện dần. Muốn tắt (chạy nhanh hơn một chút): `Acad(live=False)`.
+
 ## 5. Mở bằng Claude Code
 
 Mở thư mục `autocad-com-claude` trong Claude Code. Claude tự đọc `CLAUDE.md` và skill `autocad-com`. Khi Claude xin quyền chạy lệnh `python`, đồng ý để Claude chạy script.
+
+## 6. macOS
+
+AutoCAD for Mac không có COM. Trên macOS, thư viện ghi và đọc file DXF bằng `ezdxf`, không cần mở AutoCAD trong lúc chạy.
+
+1. Cài Python 3.10 trở lên (python.org hoặc Homebrew), rồi:
+   ```bash
+   git clone https://github.com/andyluu98/autocad-com-claude.git
+   cd autocad-com-claude
+   python3 -m pip install -r requirements.txt
+   ```
+2. Chạy thử:
+
+| Lệnh | Kết quả |
+|---|---|
+| `python3 examples/02_dung-mat-bang-nha.py` | File `examples/mat-bang-nha.dxf`, mở bằng AutoCAD for Mac |
+| `python3 examples/03_tao-ban-ve-mau-bang-ke.py` | File `examples/bang-ke-mau-ve.dxf` (bảng vẽ bằng đường kẻ và chữ) |
+| `python3 examples/04_boc-khoi-luong-bang-ke.py examples/mau/bang-ke-mau.dxf` | Excel soát bảng kê, bắt đủ 4 lỗi cài sẵn |
+| `python3 examples/01_thong-ke-ban-ve.py ban-ve.dxf` | Thống kê đối tượng, lớp, block, chữ |
+
+3. Bản vẽ DWG: trong AutoCAD for Mac gõ `DXFOUT` để xuất DXF rồi đọc file `.dxf`. Hoặc cài ODA File Converter (miễn phí, có bản macOS) để thư viện tự chuyển `.dwg`.
+
+Giới hạn trên macOS: không thấy hình hiện dần (file chỉ mở ra sau khi ghi xong); `ezdxf` không tạo được bảng AcDbTable thật nên bảng mới được vẽ bằng đường kẻ và chữ (bảng có sẵn trong bản vẽ vẫn đọc được).

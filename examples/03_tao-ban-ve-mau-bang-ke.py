@@ -7,12 +7,15 @@ Bang mau co cai san 4 loi de vi du 04 bat:
   - mot dong tong khac So luong x KL chi tiet
   - dong tong cua bang ghi lech so voi cong cac dong
 Chay: python examples/03_tao-ban-ve-mau-bang-ke.py
+macOS: ghi ra examples/bang-ke-mau-ve.dxf. ezdxf khong tao duoc bang ACAD_TABLE that nen bang duoc ve bang
+duong ke va chu (xem duoc, nhung vi du 04 khong boc duoc); de tap vi du 04 tren macOS dung file co san
+examples/mau/bang-ke-mau.dxf (bang that, xuat tu AutoCAD).
 """
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from acadcom import Acad, retry, vec  # noqa: E402
+from acadcom import connect  # noqa: E402
 
 RHO = 7.85e-6
 HEAD = ["TT", "Mô tả", "Dày (mm)", "Rộng (mm)", "Dài (mm)", "Số lượng", "KL chi tiết (kg)", "KL tổng (kg)", "Vật liệu"]
@@ -42,29 +45,21 @@ BANG = {
     ],
 }
 
-cad = Acad()
+cad = connect(path=Path(__file__).with_name("bang-ke-mau-ve.dxf"))
 cad.new_drawing()
 cad.text_font("Arial")
 cad.layer("BANG-KE", 7)
 y = 0.0
 for ti, (title, rows) in enumerate(BANG.items()):
-    nrow = len(rows) + 3  # tieu de, dong cot, du lieu, dong tong
-    tb = retry(lambda: cad.ms.AddTable(vec(0, y, 0), nrow, len(HEAD), 450, 1200))
-    for c, w in enumerate(WIDTH):
-        retry(lambda: tb.SetColumnWidth(c, w))
-    retry(lambda: tb.SetText(0, 0, title))
-    for c, h in enumerate(HEAD):
-        retry(lambda: tb.SetText(1, c, h))
-    total = 0.0
-    for r, row in enumerate(rows, start=2):
-        for c, v in enumerate(row):
-            retry(lambda: tb.SetText(r, c, v))
-        total += float(row[7])
-    if ti == 0:
-        total += 25.0  # loi: dong tong ghi lech 25 kg
-    retry(lambda: tb.SetText(nrow - 1, 0, "Tổng khối lượng"))
-    retry(lambda: tb.SetText(nrow - 1, 7, f"{total:.2f}"))
-    y -= nrow * 450 + 2000
-cad.zoom_all()
-print("Da tao ban ve mau voi", len(BANG), "bang ke:", cad.doc.Name)
-print("Tiep theo: python examples/04_boc-khoi-luong-bang-ke.py", cad.doc.Name.replace(".dwg", ""))
+    total = sum(float(r[7]) for r in rows) + (25.0 if ti == 0 else 0.0)  # bang 1: dong tong ghi lech 25 kg
+    blank = [""] * len(HEAD)
+    data = [[title] + blank[1:], HEAD] + rows + [["Tổng khối lượng"] + blank[1:7] + [f"{total:.2f}", ""]]
+    cad.table(0, y, data, WIDTH)
+    y -= len(data) * 450 + 2000
+ten = cad.finish()
+print("Da tao ban ve mau voi", len(BANG), "bang ke:", ten)
+if ten.lower().endswith(".dxf"):
+    print("Ban DXF ve bang bang duong ke nen vi du 04 khong boc duoc. Tap vi du 04 voi file bang that:")
+    print("  python examples/04_boc-khoi-luong-bang-ke.py examples/mau/bang-ke-mau.dxf")
+else:
+    print("Tiep theo: python examples/04_boc-khoi-luong-bang-ke.py", Path(ten).stem)
