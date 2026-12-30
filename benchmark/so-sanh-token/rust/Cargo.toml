@@ -1,0 +1,17 @@
+[package]
+name = "ve_nha"
+version = "0.1.0"
+edition = "2021"
+[[bin]]
+name = "ve_nha"
+path = "src/main.rs"
+[[bin]]
+name = "ct"
+path = "src/bin_ct.rs"
+[lib]
+name = "cadc"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+[dependencies.windows]
+version = "0.52"
+features = ["Win32_Foundation","Win32_System_Com","Win32_System_Ole","Win32_System_Variant"]

@@ -13,7 +13,7 @@ description: Điều khiển AutoCAD đang mở trên Windows qua COM bằng Pyt
 
 ## Windows hay macOS
 
-- Windows có AutoCAD đang mở: COM (`Acad`), hình hiện dần trong AutoCAD.
+- Windows có AutoCAD đang mở: COM (`Acad`), hình hiện một lượt trong AutoCAD.
 - macOS, Linux (không có COM): `connect()` tự trả về `DxfCad`, ghi file `.dxf`; đọc bản vẽ từ file `.dxf` (người dùng xuất bằng `DXFOUT`) hoặc `.dwg` nếu có ODA File Converter.
 - Script dựng bản vẽ viết bằng `connect()` và kết thúc bằng `cad.finish(path)` chạy được cả hai nơi. Script đọc dùng `open_for_read(...)`.
 
@@ -29,8 +29,18 @@ description: Điều khiển AutoCAD đang mở trên Windows qua COM bằng Pyt
    Chỉ dùng trên Windows: `from acadcom import Acad, retry, vec`; `cad.drawings()`, `cad.find("ten")`, `cad.active`.
 2. **Đọc trước khi làm:** `read.survey(doc)` cho loại, lớp, block, chữ; `read.tables(doc)` cho bảng; `read.title_blocks(doc, ("TEN-BLOCK",))` cho khung tên. Bản vẽ lớn: lưu kết quả ra JSON.
 3. **Bóc khối lượng:** `bom.check_table(rows)` cho từng bảng; gán bảng vào tờ bằng `read.frame_of(x, y, frames)`; nhân số bộ theo ghi chú dưới bảng; xuất Excel (xem `examples/04_boc-khoi-luong-bang-ke.py`).
-4. **Dựng bản vẽ:** `cad.new_drawing()`, `cad.text_font("Arial")`, `cad.zoom(...)` tới vùng sẽ vẽ, `cad.layer(...)`, rồi `cad.line/pline/rect/arc/circle/text/dim/solid_hatch/table`; cuối cùng `cad.finish()` (COM: zoom hết, không lưu; DXF: lưu file). Thư viện tự zoom theo phần đã vẽ nên hình hiện dần; không vẽ thẳng qua `cad.ms.Add...` vì cách đó bỏ qua phần tự zoom và không chạy trên macOS. Dùng `cad.ox, cad.oy` để đặt nhiều hình cạnh nhau. Tường: hợp nhất hình chữ nhật bằng `shapely` rồi trừ lỗ cửa (xem `examples/02_dung-mat-bang-nha.py`).
+4. **Dựng bản vẽ:** `cad.new_drawing()`, `cad.text_font("Arial")`, `cad.zoom(...)` tới vùng sẽ vẽ, `cad.layer(...)`, rồi `cad.line/pline/rect/arc/circle/text/dim/solid_hatch/table`; cuối cùng `cad.finish()` (COM: zoom hết, không lưu; DXF: lưu file). Không vẽ thẳng qua `cad.ms.Add...` vì cách đó bỏ qua phần gom nét nên chậm, và không chạy trên macOS. Dùng `cad.ox, cad.oy` để đặt nhiều hình cạnh nhau. Tường: hợp nhất hình chữ nhật bằng `shapely` rồi trừ lỗ cửa (xem `examples/02_dung-mat-bang-nha.py`).
+   Mặt bằng nhà: ưu tiên `nha` (`from acadcom import nha`), mỗi lời gọi ra cả cụm nét: `nha.bat_dau(cad)`, `truc(cad, xs, ys)`, `tuong(cad, x0, y0, x1, y1, day, lo=[(tu, den)])`, `cua_di(cad, x, y, rong, dong=0, mo=90)`, `cua_so(cad, x0, y0, x1, y1)`, `thang(cad, x, y, dai, rong, bac)`, `chu(cad, [(s, x, y)], h)`, `kich_thuoc(cad, diem, tim, cach, doc=False)`. Mẫu: `benchmark/so-sanh-token/ve_com_toi_uu.py`.
 5. **Kiểm tra:** in `cad.count`, thời gian chạy; đếm lại bằng `doc.ModelSpace.Count`.
+
+## Tiết kiệm token
+
+- Viết một script có vòng lặp cho cả bản vẽ; không gọi công cụ cho từng nét. Script chỉ in vài dòng tóm tắt, không in danh sách đối tượng.
+- Người dùng muốn xem vẽ từng nét: `connect(cham=0.05)` (nghỉ 0,05 giây sau mỗi đối tượng). Hình hiện trong AutoCAD, không tốn thêm token.
+- Mặc định thư viện gom mọi nét và AutoCAD vẽ một lượt khi gọi `cad.finish()`; không cần chọn chế độ. Luôn kết thúc bằng `cad.finish()`. Đọc lại bản vẽ qua `cad.ms`, `cad.doc` (tự vẽ hết lô trước khi đọc), không giữ biến `ms`, `doc` lấy từ trước khi vẽ. Cả lô là một bước Undo.
+- Tô vật liệu: `cad.hatch(cad.rect(...), "ANSI31", 20)`; cột đặc: mẫu `"SOLID"`.
+- Không chụp màn hình sau từng bước. Kiểm bằng số đếm; cần nhìn thì chụp một ảnh ở cuối (ảnh 1400 x 1487 px tốn 2.700 token).
+- Sửa một chỗ: sửa đúng dòng trong script rồi chạy lại, không viết lại cả script.
 
 ## Lưu ý kỹ thuật
 

@@ -9,12 +9,16 @@ Dung:
 """
 from __future__ import annotations
 
+import atexit
 import math
+import os
 import time
 
 import pythoncom
 import pywintypes
 import win32com.client as wc
+
+from . import gom as G
 
 # AutoCAD tra cac ma nay khi dang ban (dang chay lenh, dang ve lai man hinh)
 _BUSY = (-2147418111, -2147417846)  # RPC_E_CALL_REJECTED, RPC_E_SERVERCALL_RETRYLATER
@@ -53,32 +57,170 @@ def objs(items) -> wc.VARIANT:
     return wc.VARIANT(pythoncom.VT_ARRAY | pythoncom.VT_DISPATCH, list(items))
 
 
+class DoiTuong:
+    """Doi tuong vua ve. Chi tao vo win32com (ton 1 den 3 ms) khi nguoi dung that su doc, ghi thuoc tinh."""
+
+    __slots__ = ("_oleobj_", "_vo")
+
+    def __init__(self, raw):
+        object.__setattr__(self, "_oleobj_", raw)
+        object.__setattr__(self, "_vo", None)
+
+    def _day_du(self):
+        if self._vo is None:
+            object.__setattr__(self, "_vo", retry(lambda: wc.Dispatch(self._oleobj_)))
+        return self._vo
+
+    def __getattr__(self, ten):
+        return getattr(self._day_du(), ten)
+
+    def __setattr__(self, ten, v):
+        setattr(self._day_du(), ten, v)
+
+
+class DoiTuongGom:
+    """Doi tuong con nam trong lo cho ve. Doc hoac sua thuoc tinh thi ca lo duoc ve ngay roi moi lay doi tuong that."""
+
+    __slots__ = ("_cad", "_vi_tri", "_that")
+
+    def __init__(self, cad, vi_tri):
+        for k, v in (("_cad", cad), ("_vi_tri", vi_tri), ("_that", None)):
+            object.__setattr__(self, k, v)
+
+    def _lay(self):
+        if self._that is None:
+            ms = self._cad.ms  # .ms tu ve het lo dang cho
+            object.__setattr__(self, "_that", retry(lambda: ms.Item(self._vi_tri)))
+        return self._that
+
+    @property
+    def _oleobj_(self):
+        return self._lay()._oleobj_
+
+    def __getattr__(self, ten):
+        return getattr(self._lay(), ten)
+
+    def __setattr__(self, ten, v):
+        setattr(self._lay(), ten, v)
+
+
+class LopGom(DoiTuongGom):
+    """Lop se duoc tao cung lo net ve; chi lay doi tuong lop that khi can."""
+
+    __slots__ = ()
+
+    def _lay(self):
+        if self._that is None:
+            d = self._cad.doc
+            object.__setattr__(self, "_that", retry(lambda: d.Layers.Item(self._vi_tri)))
+        return self._that
+
+
 class Acad:
     """Mot phien lam viec voi AutoCAD dang mo.
 
-    live=True (mac dinh): trong luc ve, cu khoang refresh giay thu vien tu zoom theo vung da ve
-    (neu hinh vuot khoi khung nhin) va ve lai man hinh, de nguoi dung thay ban ve hien dan.
-    Ban ve moi chi nhin thay khoang 420 x 297 don vi, ve theo mm ma khong zoom thi hinh nam ngoai
-    man hinh toi luc zoom_all o cuoi. Goi cad.zoom(...) truoc khi ve thi thu vien giu khung do.
+    Mac dinh cac net ve duoc gom lai va AutoCAD ve mot luot khi goi finish() (hoac khi script doc lai
+    ban ve, doi bien he thong, ket thuc). Day la cach nhanh nhat; ca lo la mot buoc Undo.
+
+    cham > 0: ve tung net, nghi cham giay sau moi doi tuong, de trinh dien. Khong ton them token.
+    gom=False: goi COM cho tung doi tuong; live=True thi hinh hien dan va tu zoom moi refresh giay.
     """
 
-    def __init__(self, live: bool = True, refresh: float = 0.4):
+    LO = 5000  # so net toi da trong mot lo
+
+    def __init__(self, live: bool = True, refresh: float = 0.4, cham: float = 0.0, gom: bool = True):
         try:
             self.app = wc.GetActiveObject("AutoCAD.Application")
         except pywintypes.com_error:
             raise RuntimeError("Chua mo AutoCAD. Mo AutoCAD truoc roi chay lai.") from None
-        self.doc = None
+        self._doc = None
+        self._cho = []         # cac dong du lieu dang cho ve
+        self._dau = None       # so doi tuong trong Model Space truoc lo dang cho
+        self._them = 0         # so doi tuong lo dang cho se tao
+        # open(..., "utf8") cua AutoLISP co tu AutoCAD 2021 (phien ban 24)
+        self.gom = gom and cham <= 0 and float(retry(lambda: self.app.Version).split()[0].rstrip("s")) >= 24
+        if self.gom:
+            atexit.register(self._ve_not)
         self.ox = 0.0  # goc dich chuyen, tien ve nhieu hinh canh nhau
         self.oy = 0.0
         self.count = 0
         self._layer = None
-        self.live, self.refresh = live, refresh
+        self.live, self.refresh, self.cham = live or cham > 0, 0.0 if cham > 0 else refresh, cham
+        self._ms = None        # (ban ve, ModelSpace) da lay, khoi hoi lai AutoCAD o moi doi tuong
+        self._lop = (None, {})  # (ban ve, {ten: lop}) da dung
+        self._ma = {}          # ma so (DISPID) cua ham va thuoc tinh, khoi tra lai o moi loi goi
         self._reset_view()
 
     def _reset_view(self):
         self._bbox = None      # khung bao cac diem da ve (toa do that)
         self._view = None      # khung dang zoom
         self._t_refresh = time.perf_counter()
+
+    # ---------- gom net ve ----------
+    @property
+    def doc(self):
+        """Ban ve dang lam viec. Lay ra thi lo dang cho duoc ve truoc, de so lieu doc duoc luon du."""
+        self.ve_lo()
+        return self._doc
+
+    @doc.setter
+    def doc(self, d):
+        if self._doc is not None:
+            self.ve_lo()
+        self._doc = d
+
+    def _xep(self, dong: str) -> DoiTuongGom:
+        if self._dau is None:
+            self._dau = retry(lambda: self._ms_that().Count)
+        e = DoiTuongGom(self, self._dau + self._them)
+        self._cho.append(dong)
+        self._them += 1
+        self.count += 1
+        if len(self._cho) >= self.LO:
+            self.ve_lo()
+        return e
+
+    def ve_lo(self):
+        """Giao lo dang cho cho AutoCAD ve. Bao loi neu co net khong ve duoc."""
+        if not self._cho:
+            return
+        dong, dau, them = self._cho, self._dau, self._them
+        self._cho, self._dau, self._them = [], None, 0
+        tep = G.ghi_tep(dong)
+        d = self._doc
+        try:
+            retry(lambda: d.Activate())
+            retry(lambda: d.SendCommand(G.lenh(tep)))
+            kq = ""
+            han = time.perf_counter() + 120
+            while time.perf_counter() < han:
+                kq = retry(lambda: d.GetVariable("USERS5"))
+                if kq:
+                    break
+                time.sleep(0.02)
+        finally:
+            try:
+                os.unlink(tep)
+            except OSError:
+                pass
+        ok, loi, chu = (kq.split(";", 2) + ["", ""])[:3] if kq else ("0", "?", "AutoCAD khong tra loi")
+        retry(lambda: d.SetVariable("USERS5", ""))
+        if loi != "0" or int(ok) != len(dong):
+            raise RuntimeError(f"AutoCAD ve duoc {ok}/{len(dong)} dong, {loi} loi. Loi dau tien: {chu}")
+        n = retry(lambda: self._ms_that().Count) - (dau if dau is not None else 0)
+        if dau is not None and n != them:
+            raise RuntimeError(f"Can {them} doi tuong moi nhung ban ve them {n}")
+
+    def _ve_not(self):
+        try:
+            self.ve_lo()
+        except pywintypes.com_error:
+            pass  # AutoCAD da dong
+
+    def _ms_that(self):
+        if self._ms is None or self._ms[0] is not self._doc:
+            self._ms = (self._doc, retry(lambda: self._doc.ModelSpace))
+        return self._ms[1]
 
     @property
     def name(self) -> str:
@@ -114,7 +256,8 @@ class Acad:
 
     @property
     def ms(self):
-        return retry(lambda: self.doc.ModelSpace)
+        self.ve_lo()
+        return self._ms_that()
 
     def setvar(self, name, value):
         retry(lambda: self.doc.SetVariable(name, value))
@@ -126,26 +269,56 @@ class Acad:
     # ---------- lop ----------
     def layer(self, name: str, color: int = 7, linetype: str = "Continuous", lineweight: int | None = None):
         """Tao (neu chua co) va dat lop hien hanh. lineweight theo 1/100 mm: 25, 40, 50..."""
-        try:
-            L = retry(lambda: self.doc.Layers.Item(name))
-        except pywintypes.com_error:
-            L = retry(lambda: self.doc.Layers.Add(name))
-            retry(lambda: setattr(L, "color", color))
-            if linetype != "Continuous":
-                self.load_linetype(linetype)
-                retry(lambda: setattr(L, "Linetype", linetype))
-            if lineweight:
-                retry(lambda: setattr(L, "Lineweight", lineweight))
+        if self._lop[0] is not self._doc:
+            self._lop = (self._doc, {})
+        if self.gom:
+            if self._layer != name:
+                if name in self._lop[1]:
+                    self._cho.append(f"(\"K\" {G.chuoi(name)})")
+                else:
+                    self._cho.append(f'("Y" {G.chuoi(name)} {color} {G.chuoi(linetype)} {lineweight or "nil"})')
+                self._layer = name
+            return self._lop[1].setdefault(name, LopGom(self, name))
+        L = self._lop[1].get(name)
+        if L is None:
+            layers = retry(lambda: self._doc.Layers)
+            try:
+                L = retry(lambda: layers.Item(name))
+            except pywintypes.com_error:
+                L = retry(lambda: layers.Add(name))
+                retry(lambda: setattr(L, "color", color))
+                if linetype != "Continuous":
+                    self.load_linetype(linetype)
+                    retry(lambda: setattr(L, "Linetype", linetype))
+                if lineweight:
+                    retry(lambda: setattr(L, "Lineweight", lineweight))
+            self._lop[1][name] = L
         if self._layer != name:
-            retry(lambda: setattr(self.doc, "ActiveLayer", L))
+            retry(lambda: setattr(self._doc, "ActiveLayer", L))
             self._layer = name
         return L
 
     def load_linetype(self, name: str):
         try:
-            retry(lambda: self.doc.Linetypes.Load(name, "acadiso.lin"))
+            retry(lambda: self._doc.Linetypes.Load(name, "acadiso.lin"))
         except pywintypes.com_error:
             pass  # da co san
+
+    # ---------- goi COM truc tiep ----------
+    def _id(self, raw, loai, ten):
+        if (loai, ten) not in self._ma:
+            self._ma[loai, ten] = retry(lambda: raw.GetIDsOfNames(0, ten))
+        return self._ma[loai, ten]
+
+    def _add(self, ham, *a):
+        """Goi ModelSpace.<ham>(*a) khong qua lop vo win32com."""
+        raw = self.ms._oleobj_
+        ma = self._id(raw, "ms", ham)
+        return DoiTuong(retry(lambda: raw.Invoke(ma, 0, pythoncom.DISPATCH_METHOD, True, *a)))
+
+    def _dat(self, e, loai, ten, v):
+        ma = self._id(e._oleobj_, loai, ten)
+        retry(lambda: e._oleobj_.Invoke(ma, 0, pythoncom.DISPATCH_PROPERTYPUT, False, v))
 
     # ---------- ve ----------
     def _p(self, x, y):
@@ -164,10 +337,13 @@ class Acad:
         self.count += 1
         if self.live and time.perf_counter() - self._t_refresh >= self.refresh:
             self.show()
+            if self.cham:
+                time.sleep(self.cham)
         return e
 
     def show(self):
         """Zoom theo phan da ve neu hinh vuot khoi khung nhin, roi ve lai man hinh."""
+        self.ve_lo()
         self._t_refresh = time.perf_counter()
         b, v = self._bbox, self._view
         if b and (v is None or b[0] < v[0] or b[1] < v[1] or b[2] > v[2] or b[3] > v[3]):
@@ -177,18 +353,26 @@ class Acad:
             retry(lambda: self.app.ZoomWindow(vec(*self._view[:2], 0), vec(*self._view[2:], 0)))
         retry(lambda: self.app.Update())
 
+    @staticmethod
+    def _dong(k, *a):
+        return f'("{k}" {" ".join(map(G.so, a))})'
+
     def line(self, x1, y1, x2, y2):
         self._track((x1, y1), (x2, y2))
-        return self._done(retry(lambda: self.ms.AddLine(self._p(x1, y1), self._p(x2, y2))))
+        if self.gom:
+            return self._xep(self._dong("L", x1 + self.ox, y1 + self.oy, x2 + self.ox, y2 + self.oy))
+        return self._done(self._add("AddLine", self._p(x1, y1), self._p(x2, y2)))
 
     def pline(self, pts, closed=False):
         flat = []
         self._track(*pts)
         for x, y in pts:
             flat += [x + self.ox, y + self.oy]
-        p = retry(lambda: self.ms.AddLightWeightPolyline(vec(*flat)))
+        if self.gom:
+            return self._xep(f'("P" {int(bool(closed))} nil {" ".join(map(G.so, flat))})')
+        p = self._add("AddLightWeightPolyline", vec(*flat))
         if closed:
-            retry(lambda: setattr(p, "Closed", True))
+            self._dat(p, "pline", "Closed", True)
         return self._done(p)
 
     def rect(self, x0, y0, x1, y1):
@@ -196,34 +380,49 @@ class Acad:
 
     def circle(self, x, y, r):
         self._track((x, y), r=r)
-        return self._done(retry(lambda: self.ms.AddCircle(self._p(x, y), r)))
+        if self.gom:
+            return self._xep(self._dong("C", x + self.ox, y + self.oy, r))
+        return self._done(self._add("AddCircle", self._p(x, y), r))
 
     def arc(self, x, y, r, a0, a1):
         """Cung tron, goc bang radian, ve nguoc chieu kim dong ho tu a0 toi a1."""
         self._track((x, y), r=r)
-        return self._done(retry(lambda: self.ms.AddArc(self._p(x, y), r, a0, a1)))
+        if self.gom:
+            return self._xep(self._dong("A", x + self.ox, y + self.oy, r, a0, a1))
+        return self._done(self._add("AddArc", self._p(x, y), r, a0, a1))
 
     def ellipse(self, x, y, major_x, major_y, ratio):
         self._track((x, y), r=math.hypot(major_x, major_y))
-        return self._done(retry(lambda: self.ms.AddEllipse(self._p(x, y), vec(major_x, major_y, 0), ratio)))
+        if self.gom:
+            return self._xep(self._dong("E", x + self.ox, y + self.oy, major_x, major_y, ratio))
+        return self._done(self._add("AddEllipse", self._p(x, y), vec(major_x, major_y, 0), ratio))
 
     def text(self, s, x, y, h=250, rot=0.0, center=True):
         half = 0.35 * h * max(len(s), 1)  # nua be rong dong chu (uoc luong, chu Arial)
         self._track((x, y), r=half if not rot else max(half, h), ry=h if not rot else max(half, h))
-        t = retry(lambda: self.ms.AddText(s, self._p(x, y), h))
+        if self.gom:
+            return self._xep(f'("T" {G.chuoi(s)} {G.so(x + self.ox)} {G.so(y + self.oy)} {G.so(h)} {G.so(rot)} {int(bool(center))})')
+        t = self._add("AddText", s, self._p(x, y), h)
         if center:
-            retry(lambda: setattr(t, "Alignment", 10))  # giua
-            retry(lambda: setattr(t, "TextAlignmentPoint", self._p(x, y)))
+            self._dat(t, "text", "Alignment", 10)  # giua
+            self._dat(t, "text", "TextAlignmentPoint", self._p(x, y))
         if rot:
-            retry(lambda: setattr(t, "Rotation", rot))
+            self._dat(t, "text", "Rotation", rot)
         return self._done(t)
 
     def dim(self, x1, y1, x2, y2, tx, ty):
         self._track((x1, y1), (x2, y2), (tx, ty))
-        return self._done(retry(lambda: self.ms.AddDimAligned(self._p(x1, y1), self._p(x2, y2), self._p(tx, ty))))
+        if self.gom:
+            return self._xep(self._dong("D", x1 + self.ox, y1 + self.oy, x2 + self.ox, y2 + self.oy, tx + self.ox, ty + self.oy))
+        return self._done(self._add("AddDimAligned", self._p(x1, y1), self._p(x2, y2), self._p(tx, ty)))
 
     def solid_hatch(self, loops):
         """To dac mot vung: loops[0] la bien ngoai, cac loop sau la lo. Moi loop la list (x, y)."""
+        if self.gom:
+            for l in loops:
+                self._track(*l)
+            return self._xep('("S" ' + " ".join(
+                "(" + " ".join(f"{G.so(x + self.ox)} {G.so(y + self.oy)}" for x, y in l) + ")" for l in loops) + ")")
         tmp = [self.pline(l, closed=True) for l in loops]
         h = retry(lambda: self.ms.AddHatch(1, "SOLID", False))
         retry(lambda: h.AppendOuterLoop(objs([tmp[0]])))
@@ -235,13 +434,36 @@ class Acad:
         self.count -= len(tmp)
         return self._done(h)
 
+    def hatch(self, bien, mau="ANSI31", ty_le=20):
+        """To vat lieu theo mau ben trong doi tuong khep kin bien (vd ket qua cua rect, circle)."""
+        if self.gom:
+            if isinstance(bien, DoiTuongGom) and bien._that is None and bien._cad is self:
+                vi_tri = bien._vi_tri if self._dau is not None else None
+                if vi_tri is not None:
+                    vi_tri = -1 if vi_tri == self._dau + self._them - 1 else vi_tri  # -1: duong bao vua ve
+                    return self._xep(f'("H" {vi_tri} {G.chuoi(mau)} {G.so(ty_le)})')
+            self.ve_lo()  # bien la doi tuong co san trong ban ve: to truc tiep qua COM
+        h = self._add("AddHatch", 1, mau, False)
+        ma = self._id(h._oleobj_, "hatch", "AppendOuterLoop")
+        retry(lambda: h._oleobj_.Invoke(ma, 0, pythoncom.DISPATCH_METHOD, False, objs([bien])))
+        if mau != "SOLID":
+            self._dat(h, "hatch", "PatternScale", float(ty_le))
+        ma2 = self._id(h._oleobj_, "hatch", "Evaluate")
+        retry(lambda: h._oleobj_.Invoke(ma2, 0, pythoncom.DISPATCH_METHOD, False))
+        return self._done(h)
+
     def arrow(self, pts, head=200):
         """Duong mui ten, dau mui o diem cuoi."""
         self.pline(pts)
         (xa, ya), (xb, yb) = pts[-2], pts[-1]
         L = math.hypot(xb - xa, yb - ya)
         ux, uy = (xb - xa) / L, (yb - ya) / L
-        h = self.pline([(xb - ux * head * 1.6, yb - uy * head * 1.6), (xb, yb)])
+        dau = [(xb - ux * head * 1.6, yb - uy * head * 1.6), (xb, yb)]
+        if self.gom:
+            f = " ".join(f"{G.so(x + self.ox)} {G.so(y + self.oy)}" for x, y in dau)
+            self._xep(f'("W" {G.so(head)} {f})')
+            return
+        h = self.pline(dau)
         retry(lambda: h.SetWidth(0, head, 0))
 
     def zoom(self, x0, y0, x1, y1):
@@ -250,6 +472,7 @@ class Acad:
         retry(lambda: self.app.ZoomWindow(vec(x0, y0, 0), vec(x1, y1, 0)))
 
     def zoom_all(self):
+        self.ve_lo()
         retry(lambda: self.app.ZoomExtents())
         self._view = self._bbox
 

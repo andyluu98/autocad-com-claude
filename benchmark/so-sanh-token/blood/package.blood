@@ -1,0 +1,9 @@
+Package {
+    name: "ct"
+    version: "0.1.0"
+    entry: "ct.main"
+    ffi: Ffi {
+        symbols: ["cad_*"]
+        windows: Link { libs: ["cadc"], lib_dirs: ["vendor/lib"] }
+    }
+}

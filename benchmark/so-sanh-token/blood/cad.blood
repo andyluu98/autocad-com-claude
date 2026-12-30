@@ -1,0 +1,68 @@
+/// Lop goi thu vien COM (cadc.dll) va che do rong chi tinh hinh. Khong tinh vao token cua ban ve.
+namespace ct
+
+pub extern service C {
+    fn bat_dau() = "cad_bat_dau"
+    fn dat_ox(x: f64) = "cad_ox"
+    fn lop(ten: [u8], mau: i32) = "cad_layer"
+    fn ve_line(a: f64, b: f64, x: f64, y: f64) = "cad_line"
+    fn ve_rect(a: f64, b: f64, x: f64, y: f64) = "cad_rect"
+    fn ve_to(a: f64, b: f64, x: f64, y: f64, mau: [u8], k: f64) = "cad_to"
+    fn ve_circle(x: f64, y: f64, r: f64) = "cad_circle"
+    fn ve_arc(x: f64, y: f64, r: f64, a: f64, b: f64) = "cad_arc"
+    fn ve_text(s: [u8], x: f64, y: f64, h: f64) = "cad_text"
+    fn ve_dim(a: f64, b: f64, x: f64, y: f64, u: f64, v: f64) = "cad_dim"
+    fn xong() = "cad_finish"
+}
+
+pub struct Cad { rong: bool, dem: u64, tong: f64, ox: f64 }
+
+pub fn Cad.dat(mut c: Cad, x: f64) needs { C } { c.ox = x; if !c.rong { C.dat_ox(x) } }
+pub fn Cad.layer(c: Cad, ten: str, mau: i32) needs { C } { if !c.rong { C.lop(std.bytes.of_str(ten).view_of(), mau) } }
+pub fn Cad.line(mut c: Cad, x1: f64, y1: f64, x2: f64, y2: f64) needs { C } {
+    c.dem += 1
+    if c.rong { c.tong += x1 + 3.0 * y1 + 7.0 * x2 + 11.0 * y2 + c.ox } else { C.ve_line(x1, y1, x2, y2) }
+}
+pub fn Cad.rect(mut c: Cad, x1: f64, y1: f64, x2: f64, y2: f64) needs { C } {
+    c.dem += 1
+    if c.rong { c.tong += x1 + 3.0 * y1 + 7.0 * x2 + 11.0 * y2 + c.ox } else { C.ve_rect(x1, y1, x2, y2) }
+}
+pub fn Cad.to(mut c: Cad, x1: f64, y1: f64, x2: f64, y2: f64, mau: str, k: f64) needs { C } {
+    c.dem += 2
+    if c.rong { c.tong += x1 + 3.0 * y1 + 7.0 * x2 + 11.0 * y2 + c.ox } else { C.ve_to(x1, y1, x2, y2, std.bytes.of_str(mau).view_of(), k) }
+}
+pub fn Cad.circle(mut c: Cad, x: f64, y: f64, r: f64) needs { C } {
+    c.dem += 1
+    if c.rong { c.tong += x + 3.0 * y + r + c.ox } else { C.ve_circle(x, y, r) }
+}
+pub fn Cad.arc(mut c: Cad, x: f64, y: f64, r: f64, a: f64, b: f64) needs { C } {
+    c.dem += 1
+    if c.rong { c.tong += x + 3.0 * y + r + a + b + c.ox } else { C.ve_arc(x, y, r, a, b) }
+}
+pub fn Cad.text(mut c: Cad, s: str, x: f64, y: f64, h: f64) needs { C } {
+    c.dem += 1
+    if c.rong { c.tong += x + 3.0 * y + h + s.len.to_f64() + c.ox } else { C.ve_text(std.bytes.of_str(s).view_of(), x, y, h) }
+}
+pub fn Cad.dim(mut c: Cad, x1: f64, y1: f64, x2: f64, y2: f64, u: f64, v: f64) needs { C } {
+    c.dem += 1
+    if c.rong { c.tong += x1 + 3.0 * y1 + 7.0 * x2 + 11.0 * y2 + u + v + c.ox } else { C.ve_dim(x1, y1, x2, y2, u, v) }
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Clock } fails { std.sys.IoError } {
+    let tang = std.num.parse_u64(std.sys.Env.var("CT_TANG") ?? "1") ?? 1
+    let lan = std.num.parse_u64(std.sys.Env.var("CT_LAN") ?? "0") ?? 0
+    provide { C } {
+        let c = Cad { rong: lan > 0, dem: 0, tong: 0.0, ox: 0.0 }
+        if lan == 0 {
+            C.bat_dau()
+            ve(mut c, tang)
+            C.xong()
+            std.sys.Stdio.write_out("xong ${c.dem} doi tuong\n")?
+            return
+        }
+        let t = std.sys.Clock.now()
+        for _ in 0..lan { c.dem = 0; c.tong = 0.0; ve(mut c, tang) }
+        let ns = std.sys.Clock.now() - t
+        std.sys.Stdio.write_out("blood ${c.dem} doi tuong, tong ${c.tong}, ${ns / lan} ns\n")?
+    }
+}

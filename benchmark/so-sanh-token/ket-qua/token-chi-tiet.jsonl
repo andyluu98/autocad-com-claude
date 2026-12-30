@@ -1,0 +1,12 @@
+model ['claude-opus-5-5'] nen 758
+{"ten": "(rong)", "token": 0, "ky_tu": 0}
+{"ten": "blood", "token": 3248, "ky_tu": 5855}
+{"ten": "com", "token": 2475, "ky_tu": 4518}
+{"ten": "lisp", "token": 3078, "ky_tu": 4936}
+{"ten": "mcp_batch_1", "token": 17386, "ky_tu": 33589}
+{"ten": "mcp_batch_8", "token": 137189, "ky_tu": 266731}
+{"ten": "mcp_tung_1", "token": 24367, "ky_tu": 46399}
+{"ten": "mcp_tung_8", "token": 192032, "ky_tu": 367636}
+{"ten": "mcp_tung_ra1", "token": 10553, "ky_tu": 19079}
+{"ten": "nhanh", "token": 2483, "ky_tu": 4515}
+{"ten": "rust", "token": 3233, "ky_tu": 5983}

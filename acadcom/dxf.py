@@ -133,6 +133,19 @@ class DxfCad:
             h.paths.add_polyline_path([self._p(x, y) for x, y in l], is_closed=True, flags=flags)
         return self._done(h)
 
+    def hatch(self, bien, mau="ANSI31", ty_le=20):
+        """To vat lieu theo mau ben trong duong khep kin bien (ket qua cua rect, pline kin, circle)."""
+        h = self.msp.add_hatch(color=256, dxfattribs=self._a())
+        if mau == "SOLID":
+            h.set_solid_fill(color=256)
+        else:
+            h.set_pattern_fill(mau, color=256, scale=ty_le)
+        if bien.dxftype() == "CIRCLE":
+            h.paths.add_edge_path().add_arc(bien.dxf.center, bien.dxf.radius, 0, 360)
+        else:
+            h.paths.add_polyline_path([(x, y, b) for x, y, b in bien.get_points("xyb")], is_closed=True)
+        return self._done(h)
+
     def arrow(self, pts, head=200):
         """Duong mui ten, dau mui o diem cuoi."""
         self.pline(pts)

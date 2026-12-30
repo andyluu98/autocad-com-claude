@@ -44,7 +44,7 @@ Nếu báo "Chua mo AutoCAD": AutoCAD chưa chạy, hoặc Python và AutoCAD ch
 
 Các ví dụ tạo bản vẽ mới không tự lưu. Lưu bằng lệnh SAVEAS trong AutoCAD nếu muốn giữ.
 
-Trong lúc script chạy, thư viện tự zoom theo phần đã vẽ và vẽ lại màn hình khoảng 0,4 giây một lần, nên bản vẽ hiện dần. Muốn tắt (chạy nhanh hơn một chút): `Acad(live=False)`.
+Thư viện gom các nét vẽ và giao cho AutoCAD vẽ một lượt khi script gọi `cad.finish()`, nên bản vẽ hiện ra cùng lúc. Muốn trình diễn từng nét, dùng `connect(cham=0.05)` (nghỉ 0,05 giây sau mỗi đối tượng). Cơ chế gom cần AutoCAD 2021 trở lên; bản cũ hơn tự chuyển sang vẽ từng nét.
 
 ## 5. Mở bằng Claude Code
 

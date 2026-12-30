@@ -10,7 +10,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import bom
+from . import bom, nha
 from .chung import clean_mtext, frame_of
 
 try:  # COM chi co tren Windows (pywin32)
@@ -62,4 +62,4 @@ def open_for_read(arg: str | None = None):
     return doc, read, retry(lambda: doc.Name)
 
 
-__all__ = ["Acad", "retry", "vec", "objs", "read", "bom", "connect", "open_for_read", "clean_mtext", "frame_of"]
+__all__ = ["Acad", "retry", "vec", "objs", "read", "bom", "nha", "connect", "open_for_read", "clean_mtext", "frame_of"]
