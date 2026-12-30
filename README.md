@@ -26,7 +26,7 @@ AutoCAD for Mac không có COM, ActiveX, VBA hay .NET nên không điều khiể
 | Số lượt Claude phải gọi | Một lượt chạy một script cho cả bản vẽ | Một lượt cho mỗi lệnh, hoặc một lượt cho mỗi lô batch |
 | Token | Tốn cho mã nguồn script và vài dòng kết quả | Tốn cho tham số và kết quả của từng lượt gọi |
 | Phạm vi thao tác | Gần như toàn bộ mô hình đối tượng AutoCAD: lớp, block, thuộc tính, bảng, kích thước, hatch | Giới hạn trong các thao tác máy chủ MCP cung cấp |
-| Đọc bản vẽ lớn | 2,6 đến 3,9 ms mỗi đối tượng; bản vẽ 17.879 đối tượng đọc hết 69 giây | Tùy thao tác máy chủ hỗ trợ |
+| Đọc bản vẽ lớn | Đọc một lượt: 18.000 đối tượng trong 1,0 đến 1,1 giây (`read.survey`, đo ngày 30/12/2026). AutoCAD cũ hơn 2021 đọc từng đối tượng: 2,6 đến 3,9 ms mỗi đối tượng, bản vẽ 17.879 đối tượng hết 69 giây (đo ngày 15/12/2026) | Tùy thao tác máy chủ hỗ trợ |
 | Yêu cầu | Windows, AutoCAD bản đầy đủ đang mở, Python | Cài và cấu hình máy chủ MCP |
 | Không cần lập trình | Claude tự viết script; người dùng chỉ ra lệnh bằng lời | Có |
 | Hiển thị trực tiếp | Có, hiện một lượt; hoặc từng nét với `connect(cham=0.05)` | Có |
@@ -89,6 +89,7 @@ Mẫu câu lệnh và quy trình làm việc: [docs/03_ra-lenh-cho-claude.md](do
 acadcom/            Thư viện: kết nối, tự thử lại khi AutoCAD bận, hàm vẽ, đọc bảng, soát bảng kê
   core.py, read.py               COM (Windows): vẽ, đọc bản vẽ đang mở
   gom.py                         Gom nét, AutoCAD vẽ một lượt
+  doc_lo.py                      Đọc cả Model Space một lượt
   nha.py                         Hàm vẽ nhà: trục, tường, cửa, thang, kích thước
   dxf.py, dxfread.py             DXF (macOS, Linux): vẽ ra file, đọc file DXF/DWG
   bom.py, chung.py               Soát bảng kê, hàm dùng chung
@@ -99,6 +100,8 @@ examples/
   04_boc-khoi-luong-bang-ke.py   Bóc và soát mọi bảng kê, xuất Excel
   mau/bang-ke-mau.dxf            Bản vẽ mẫu có bảng kê thật để tập trên macOS
 benchmark/do-toc-do.py           Đo tốc độ COM (và MCP nếu có) trên máy của bạn
+benchmark/do-doc-ban-ve.py       Đo tốc độ đọc một lượt và đọc từng đối tượng
+benchmark/doi-chieu-doc.py       Đối chiếu kết quả hai cách đọc trên mọi loại đối tượng
 docs/                            So sánh, cài đặt, cách ra lệnh, lỗi thường gặp
 CLAUDE.md                        Quy tắc làm việc cho Claude trong repo này
 .claude/skills/autocad-com/      Skill hướng dẫn Claude dùng COM

@@ -85,9 +85,27 @@ Lỗi đã được sửa trong `vn-autocad-claude` ngày 30/12/2026: sau khi s�
 
 Bản thử 16 đối tượng (nét, vòng tròn, cung, elip, chữ có dấu, tô vật liệu, kích thước, bảng) trùng khớp từng đối tượng giữa hai kiểu vẽ. Nét không vẽ được thì `acadcom` báo lỗi kèm nội dung dòng đầu tiên bị lỗi.
 
+### 6.4. Đọc bản vẽ một lượt (mặc định từ ngày 30/12/2026)
+
+`read.survey`, `read.tables`, `read.title_blocks` gửi AutoCAD một lệnh; đoạn AutoLISP duyệt Model Space bên trong AutoCAD, ghi dữ liệu ra tệp tạm, Python đọc tệp. Cách gọi hàm và kết quả trả về không đổi. Thời gian tính bằng giây, ghi giá trị nhỏ nhất đến lớn nhất.
+
+| Hàm | 2.500 đối tượng, từng đối tượng (3 lần) | 2.500 đối tượng, một lượt (5 lần) | 18.000 đối tượng, từng đối tượng (1 lần) | 18.000 đối tượng, một lượt (5 lần) |
+|---|---|---|---|---|
+| `survey` | 27,62 đến 31,63 | 0,23 đến 0,26 | 258,77 | 1,04 đến 1,10 |
+| `tables` | 18,46 đến 22,08 | 0,16 đến 0,25 | 155,27 | 0,44 đến 0,62 |
+| `title_blocks` | 29,64 đến 43,73 | 0,14 đến 0,29 | 162,71 | 0,43 đến 0,60 |
+
+- Điều kiện: AutoCAD 2027, Windows 11, bản vẽ tự tạo gồm nét, vòng tròn, chữ, 100 block có thuộc tính và 5 bảng. Khi đo, máy có chương trình khác cùng chạy và AutoCAD đang mở nhiều bản vẽ; hai phép đo từng đối tượng (`title_blocks` với 2.500 và `survey` với 18.000) có một phần thời gian trùng nhau.
+- Cách đọc từng đối tượng trong lượt đo này chậm hơn lượt đo ngày 15/12/2026 (2,6 đến 3,9 ms mỗi đối tượng). So với mốc 69 giây cho bản vẽ thật 17.879 đối tượng, mức cải thiện thấp hơn tỷ lệ suy ra từ bảng trên. Bản vẽ thật đó chưa được đo lại.
+- Đối chiếu: bản vẽ 106 đối tượng thuộc 37 loại (kể cả block động, chữ tiếng Việt, MText dài, bảng có ô gộp) cho kết quả trùng khớp từng trường giữa hai cách đọc. Đọc xong, bản vẽ không bị đánh dấu đã sửa và không phát sinh bước Undo.
+- Đối tượng mà AutoLISP không đọc chính xác được (ví dụ tọa độ vượt 2 tỷ) được đọc lại riêng qua COM. Số đối tượng trả về không khớp thì thư viện cảnh báo và đọc lại từng đối tượng.
+- Tự chuyển sang đọc từng đối tượng khi AutoCAD cũ hơn 2021, `LISPSYS = 0`, hoặc bản vẽ dưới 60 đối tượng.
+
 ## 7. Chạy lại
 
 ```powershell
 python benchmark/so-sanh-token/chay.py com_toi_uu 1 5
 python benchmark/so-sanh-token/dem_token.py ten=duong-dan-file
+python benchmark/do-doc-ban-ve.py 18000 5 1
+python benchmark/doi-chieu-doc.py
 ```

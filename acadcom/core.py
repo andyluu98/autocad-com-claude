@@ -13,6 +13,7 @@ import atexit
 import math
 import os
 import time
+import weakref
 
 import pythoncom
 import pywintypes
@@ -22,6 +23,15 @@ from . import gom as G
 
 # AutoCAD tra cac ma nay khi dang ban (dang chay lenh, dang ve lai man hinh)
 _BUSY = (-2147418111, -2147417846)  # RPC_E_CALL_REJECTED, RPC_E_SERVERCALL_RETRYLATER
+
+
+_PHIEN = weakref.WeakSet()  # cac phien Acad dang gom net
+
+
+def ve_het():
+    """Ve het cac lo dang cho cua moi phien, de ben doc thay du doi tuong."""
+    for c in list(_PHIEN):
+        c.ve_lo()
 
 
 def retry(fn, tries: int = 100, wait: float = 0.1, attr_tries: int = 20):
@@ -141,6 +151,7 @@ class Acad:
         self.gom = gom and cham <= 0 and float(retry(lambda: self.app.Version).split()[0].rstrip("s")) >= 24
         if self.gom:
             atexit.register(self._ve_not)
+            _PHIEN.add(self)
         self.ox = 0.0  # goc dich chuyen, tien ve nhieu hinh canh nhau
         self.oy = 0.0
         self.count = 0

@@ -43,7 +43,7 @@ Với COM, Claude viết vòng lặp và hàm dùng lại (ví dụ hàm vẽ t�
 Điểm yếu:
 - Chỉ chạy trên Windows với AutoCAD bản đầy đủ đang mở; AutoCAD LT không hỗ trợ.
 - AutoCAD đang bận (đang chạy lệnh, hộp thoại đang mở) sẽ từ chối lời gọi. Thư viện `acadcom` tự thử lại, nhưng người dùng nên để AutoCAD ở trạng thái chờ lệnh.
-- Đọc từng đối tượng tốn vài mili giây; bản vẽ rất lớn cần vài phút.
+- Script tự gọi COM cho từng đối tượng tốn vài mili giây mỗi đối tượng. Các hàm `read.survey`, `read.tables`, `read.title_blocks` đọc một lượt nên không chịu giới hạn này (AutoCAD 2021 trở lên), số đo tại mục 6.4 của [05_so-sanh-token.md](05_so-sanh-token.md).
 - Claude cần quyền chạy Python trên máy.
 
 ### MCP
